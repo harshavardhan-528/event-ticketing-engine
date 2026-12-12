@@ -68,4 +68,21 @@ public class TicketingController {
         );
         return ResponseEntity.ok(booking);
     }
+
+    @PostMapping("/events/{eventId}/reset")
+    public ResponseEntity<Map<String, String>> resetEvent(@PathVariable UUID eventId) {
+        List<Seat> seats = seatRepository.findByEventIdOrderBySeatNumberAsc(eventId);
+        List<Booking> allBookings = bookingRepository.findAll();
+        Set<UUID> seatIds = new HashSet<>();
+        for (Seat s : seats) {
+            seatIds.add(s.getId());
+            s.setStatus(SeatStatus.AVAILABLE);
+            redisTemplate.delete("seat_lock:" + eventId + ":" + s.getId());
+            messagingTemplate.convertAndSend("/topic/events/" + eventId,
+                    (Object) Map.of("seatId", s.getId().toString(), "status", "AVAILABLE"));
+        }
+        allBookings.stream().filter(b -> seatIds.contains(b.getSeatId())).forEach(bookingRepository::delete);
+        seatRepository.saveAll(seats);
+        return ResponseEntity.ok(Map.of("message", "Event inventory reset to AVAILABLE"));
+    }
 }
