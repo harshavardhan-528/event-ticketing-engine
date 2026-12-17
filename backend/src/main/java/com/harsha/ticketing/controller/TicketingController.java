@@ -85,4 +85,32 @@ public class TicketingController {
         seatRepository.saveAll(seats);
         return ResponseEntity.ok(Map.of("message", "Event inventory reset to AVAILABLE"));
     }
+
+    @PostMapping("/events")
+    public ResponseEntity<Event> createEvent(@RequestBody Map<String, String> body) {
+        Event event = eventRepository.save(Event.builder()
+                .title(body.get("title").trim())
+                .venue(body.get("venue").trim())
+                .eventDate(java.time.LocalDateTime.parse(body.get("eventDate")))
+                .totalSeats(40)
+                .build());
+
+        List<Seat> seats = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            seats.add(Seat.builder().eventId(event.getId()).seatNumber(String.format("VIP-%02d", i))
+                    .price(new java.math.BigDecimal("4500")).status(SeatStatus.AVAILABLE).build());
+        }
+        for (int i = 1; i <= 10; i++) {
+            seats.add(Seat.builder().eventId(event.getId()).seatNumber(String.format("PREM-%02d", i))
+                    .price(new java.math.BigDecimal("2500")).status(SeatStatus.AVAILABLE).build());
+        }
+        for (int i = 1; i <= 10; i++) {
+            seats.add(Seat.builder().eventId(event.getId()).seatNumber(String.format("STD1-%02d", i))
+                    .price(new java.math.BigDecimal("1200")).status(SeatStatus.AVAILABLE).build());
+            seats.add(Seat.builder().eventId(event.getId()).seatNumber(String.format("STD2-%02d", i))
+                    .price(new java.math.BigDecimal("1200")).status(SeatStatus.AVAILABLE).build());
+        }
+        seatRepository.saveAll(seats);
+        return ResponseEntity.ok(event);
+    }
 }
