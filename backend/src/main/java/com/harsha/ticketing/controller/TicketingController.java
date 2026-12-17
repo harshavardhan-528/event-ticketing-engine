@@ -18,6 +18,7 @@ public class TicketingController {
     private final EventRepository eventRepository;
     private final SeatRepository seatRepository;
     private final BookingRepository bookingRepository;
+    private final AuditLogRepository auditLogRepository;
     private final BookingService bookingService;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
@@ -112,5 +113,39 @@ public class TicketingController {
         }
         seatRepository.saveAll(seats);
         return ResponseEntity.ok(event);
+    }
+
+    @DeleteMapping("/bookings/{bookingId}")
+    @org.springframework.transaction.annotation.Transactional
+    public ResponseEntity<Map<String, String>> cancelBooking(
+            @PathVariable UUID bookingId,
+            org.springframework.security.core.Authentication auth) {
+        var opt = bookingRepository.findById(bookingId);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "Booking not found"));
+        }
+        Booking booking = opt.get();
+        Seat seat = seatRepository.findById(booking.getSeatId()).orElse(null);
+        if (seat != null) {
+            seat.setStatus(SeatStatus.AVAILABLE);
+            seatRepository.save(seat);
+            // Lock already cleared on booking confirmation
+            messagingTemplate.convertAndSend(
+                    "/topic/events/" + seat.getEventId(),
+                    (Object) Map.of("seatId", seat.getId(), "status", "AVAILABLE")
+            );
+        }
+        bookingRepository.delete(booking);
+
+        String email = auth != null ? auth.getName() : booking.getUserId();
+        auditLogRepository.save(AuditLog.builder()
+                .action("CANCEL_BOOKING")
+                .userEmail(email)
+                .details("Cancelled booking " + bookingId + (seat != null ? " (Seat " + seat.getSeatNumber() + " released)" : ""))
+                .timestamp(java.time.LocalDateTime.now())
+                .build());
+
+        return ResponseEntity.ok(Map.of("message", "Ticket cancelled and slot reversed to AVAILABLE"));
     }
 }
