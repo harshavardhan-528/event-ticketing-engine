@@ -3,217 +3,295 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TicketPulse Pro — Enterprise Event Ticketing</title>
+  <title>TicketPulse — Concerts, Sports & Live Events</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+<body class="bg-[#09090b] text-zinc-100 min-h-screen font-sans antialiased">
 
-  <!-- Top Navbar -->
-  <nav class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800">
+  <!-- Top App Header (District / BookMyShow Style) -->
+  <header class="sticky top-0 z-40 bg-[#09090b]/90 backdrop-blur-xl border-b border-zinc-800/80">
     <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 via-amber-500 to-rose-600 flex items-center justify-center font-black text-white shadow-lg">T</div>
-        <div>
-          <span class="font-bold text-lg tracking-tight">Ticket<span class="text-rose-500">Pulse</span> <span class="text-[10px] uppercase bg-rose-500/10 text-rose-400 border border-rose-500/30 px-1.5 py-0.5 rounded ml-1">Enterprise</span></span>
+      <div class="flex items-center gap-6">
+        <a href="#" onclick="showCatalog()" class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center font-black text-white shadow-lg shadow-rose-500/20">T</div>
+          <span class="font-extrabold text-lg tracking-tight">Ticket<span class="text-rose-500">Pulse</span></span>
+        </a>
+
+        <!-- Search Bar -->
+        <div class="hidden md:flex items-center bg-zinc-900 border border-zinc-800 rounded-full px-4 py-1.5 w-72 focus-within:border-rose-500/60 transition">
+          <span class="text-zinc-500 text-xs mr-2">🔍</span>
+          <input id="search-input" oninput="renderEventCards()" placeholder="Search concerts, matches, venues..."
+            class="bg-transparent text-xs text-white placeholder-zinc-500 w-full focus:outline-none" />
         </div>
-        <span class="hidden md:inline-flex items-center gap-1.5 text-[11px] bg-emerald-950 text-emerald-400 border border-emerald-800/70 px-2.5 py-0.5 rounded-full ml-2">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> WebSocket Live Sync
-        </span>
       </div>
 
       <div class="flex items-center gap-2.5">
-        <button onclick="simulateFlashSale()"
-          class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-2 rounded-xl transition">
-          ⚡ Flash Sale Spike (15 Threads)
-        </button>
+        <select id="city-filter" onchange="renderEventCards()"
+          class="hidden sm:block bg-zinc-900 border border-zinc-800 rounded-full px-3 py-1.5 text-xs text-zinc-200 focus:outline-none">
+          <option value="ALL">All Cities</option>
+          <option value="Mumbai">Mumbai</option>
+          <option value="Bengaluru">Bengaluru</option>
+          <option value="Hyderabad">Hyderabad</option>
+          <option value="New Delhi">New Delhi</option>
+        </select>
+
         <button id="create-event-btn" onclick="openEventModal()"
-          class="hidden bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-semibold px-3 py-2 rounded-xl transition">
+          class="hidden bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-semibold px-3.5 py-1.5 rounded-full transition">
           + New Event
         </button>
-        <button id="auth-btn" onclick="openAuthModal()"
-          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3.5 py-2 rounded-xl transition">
-          Sign In
-        </button>
+
         <button onclick="toggleTicketsModal(true)"
-          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3.5 py-2 rounded-xl transition">
-          My Tickets <span id="ticket-count" class="ml-1 bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+          class="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold px-3.5 py-1.5 rounded-full transition">
+          Tickets <span id="ticket-count" class="ml-1 bg-rose-600 text-white px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+        </button>
+
+        <button id="auth-btn" onclick="openAuthModal()"
+          class="bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-bold px-4 py-1.5 rounded-full transition">
+          Sign In
         </button>
       </div>
     </div>
-  </nav>
+  </header>
 
-  <!-- Live Telemetry KPI Bar -->
-  <section class="max-w-7xl mx-auto px-4 pt-5">
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-        <div class="text-[11px] text-slate-400">Available Seats</div>
-        <div id="kpi-avail" class="text-xl font-black text-emerald-400 mt-0.5">-- / --</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-        <div class="text-[11px] text-slate-400">Active Redis Holds</div>
-        <div id="kpi-held" class="text-xl font-black text-amber-400 mt-0.5">0</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-        <div class="text-[11px] text-slate-400">Event Gross Revenue</div>
-        <div id="kpi-rev" class="text-xl font-black text-white mt-0.5">₹0</div>
-      </div>
-      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-        <div>
-          <div class="text-[11px] text-slate-400">Demo Controls</div>
-          <div class="text-xs text-slate-300 mt-0.5">Reset Stadium</div>
+  <!-- CATALOG VIEW (District / BookMyShow Discovery Feed) -->
+  <div id="catalog-view" class="max-w-7xl mx-auto px-4 py-6 space-y-8">
+    <!-- Hero Spotlight Banner -->
+    <div id="hero-banner" class="relative overflow-hidden rounded-3xl border border-zinc-800 bg-gradient-to-br from-rose-950/80 via-zinc-900 to-amber-950/60 p-8 md:p-12 flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
+      <div class="max-w-xl space-y-3 z-10">
+        <div class="inline-flex items-center gap-2 bg-white/10 backdrop-blur border border-white/15 px-3 py-1 rounded-full text-[11px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Live Booking Open
         </div>
-        <button onclick="resetCurrentEvent()" class="text-xs bg-slate-800 hover:bg-rose-950 hover:text-rose-300 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+        <h1 id="hero-title" class="text-3xl md:text-5xl font-black tracking-tight leading-tight">Live Events, Zero Double-Bookings</h1>
+        <p id="hero-meta" class="text-sm text-zinc-300">Instant stadium seat selection backed by Redis distributed locks, PostgreSQL transactions & real-time WebSockets.</p>
+        <button id="hero-cta" onclick="openFeaturedEvent()"
+          class="mt-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm px-6 py-3 rounded-full shadow-lg shadow-rose-600/30 transition">
+          Book Tickets →
+        </button>
+      </div>
+      <div class="flex gap-3 text-center z-10">
+        <div class="bg-black/40 backdrop-blur border border-white/10 rounded-2xl px-4 py-3">
+          <div class="text-xl font-black text-emerald-400" id="stat-events">0</div>
+          <div class="text-[10px] uppercase tracking-wider text-zinc-400">Live Events</div>
+        </div>
+        <div class="bg-black/40 backdrop-blur border border-white/10 rounded-2xl px-4 py-3">
+          <div class="text-xl font-black text-amber-400">5 min</div>
+          <div class="text-[10px] uppercase tracking-wider text-zinc-400">Seat Hold</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Pills -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <button onclick="setCategory('ALL')" data-cat="ALL" class="cat-pill bg-white text-zinc-950 font-bold text-xs px-4 py-2 rounded-full">All Events</button>
+        <button onclick="setCategory('CONCERT')" data-cat="CONCERT" class="cat-pill bg-zinc-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 font-semibold text-xs px-4 py-2 rounded-full">🎵 Concerts</button>
+        <button onclick="setCategory('SPORTS')" data-cat="SPORTS" class="cat-pill bg-zinc-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 font-semibold text-xs px-4 py-2 rounded-full">🏏 Cricket & Sports</button>
+        <button onclick="setCategory('COMEDY')" data-cat="COMEDY" class="cat-pill bg-zinc-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 font-semibold text-xs px-4 py-2 rounded-full">🎤 Comedy</button>
+      </div>
+      <span class="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Real-time WebSocket Sync
+      </span>
+    </div>
+
+    <!-- Event Cards Grid -->
+    <div id="event-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+  </div>
+
+  <!-- BOOKING VIEW (Stadium Seat Selection & Checkout) -->
+  <div id="booking-view" class="hidden max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <button onclick="showCatalog()" class="text-xs font-semibold text-zinc-400 hover:text-white flex items-center gap-1.5">
+        ← Back to Events
+      </button>
+      <div class="flex items-center gap-2">
+        <button onclick="simulateFlashSale()"
+          class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-1.5 rounded-full transition">
+          ⚡ Flash Sale Spike (15 Threads)
+        </button>
+        <button id="reset-btn" onclick="resetCurrentEvent()"
+          class="bg-zinc-900 hover:bg-rose-950 hover:text-rose-300 border border-zinc-700 text-xs font-semibold px-3 py-1.5 rounded-full transition">
           Reset Seats
         </button>
       </div>
     </div>
-  </section>
 
-  <!-- Event Selector -->
-  <section class="max-w-7xl mx-auto px-4 pt-5">
-    <div id="event-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
-  </section>
-
-  <!-- Main Workspace -->
-  <main class="max-w-7xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-    <!-- Stadium Map -->
-    <div class="lg:col-span-2 bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h1 id="active-title" class="text-xl font-bold text-white">Loading...</h1>
-          <p id="active-meta" class="text-xs text-slate-400 mt-0.5"></p>
-        </div>
-        <div class="flex items-center gap-3 text-xs bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
-          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Available</span>
-          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Held</span>
-          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600"></span> Sold</span>
-        </div>
-      </div>
-
-      <!-- Occupancy Progress Bar -->
-      <div class="mb-6">
-        <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-          <span>Stadium Occupancy</span>
-          <span id="occupancy-pct">0% Sold</span>
-        </div>
-        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-          <div id="occupancy-bar" class="h-full bg-gradient-to-r from-emerald-500 to-rose-500 transition-all duration-500" style="width: 0%"></div>
-        </div>
-      </div>
-
-      <div class="relative mb-6">
-        <div class="h-2 bg-gradient-to-r from-transparent via-rose-500 to-transparent rounded-full opacity-80"></div>
-        <p class="text-center text-[11px] uppercase tracking-[0.25em] text-slate-400 mt-2">Main Stage / Pitch View</p>
-      </div>
-
-      <div id="seat-sections" class="space-y-5"></div>
-    </div>
-
-    <!-- Right: Multi-Seat Cart & Concurrency Trace -->
-    <div class="space-y-6">
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-        <div class="flex items-center justify-between mb-4">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Left: Stadium Seat Map -->
+      <div class="lg:col-span-2 bg-zinc-900/70 border border-zinc-800 rounded-3xl p-6 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 class="font-bold text-base">Group Booking Cart</h3>
-            <p class="text-[11px] text-slate-400">Select up to 6 seats per order</p>
+            <h2 id="active-title" class="text-2xl font-black tracking-tight">Loading...</h2>
+            <p id="active-meta" class="text-xs text-zinc-400 mt-0.5"></p>
           </div>
-          <span id="timer-badge" class="hidden text-xs font-mono font-bold bg-amber-950 text-amber-400 border border-amber-700 px-2.5 py-1 rounded-lg">
-            05:00
-          </span>
+          <div class="flex items-center gap-3 text-[11px] bg-black/50 px-3.5 py-2 rounded-full border border-zinc-800">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Available</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Held</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600"></span> Sold</span>
+          </div>
         </div>
 
-        <div id="cart-empty" class="text-center py-8 border border-dashed border-slate-800 rounded-xl">
-          <p class="text-sm text-slate-400">Your cart is empty</p>
-          <p class="text-xs text-slate-500 mt-1">Click seats to acquire atomic Redis locks</p>
+        <!-- Mini KPI Bar -->
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="bg-zinc-950 border border-zinc-800 rounded-2xl py-2.5">
+            <div id="kpi-avail" class="text-lg font-black text-emerald-400">--</div>
+            <div class="text-[10px] text-zinc-500 uppercase">Available</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-2xl py-2.5">
+            <div id="kpi-held" class="text-lg font-black text-amber-400">0</div>
+            <div class="text-[10px] text-zinc-500 uppercase">Held Now</div>
+          </div>
+          <div class="bg-zinc-950 border border-zinc-800 rounded-2xl py-2.5">
+            <div id="kpi-rev" class="text-lg font-black text-white">₹0</div>
+            <div class="text-[10px] text-zinc-500 uppercase">Event Revenue</div>
+          </div>
         </div>
 
-        <div id="cart-active" class="hidden space-y-4">
-          <div id="cart-items" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
+        <div>
+          <div class="h-1.5 bg-gradient-to-r from-transparent via-rose-500 to-transparent rounded-full opacity-90"></div>
+          <p class="text-center text-[10px] uppercase tracking-[0.3em] text-zinc-500 mt-2">Main Stage / Pitch View</p>
+        </div>
 
-          <!-- Promo Code -->
-          <div class="flex gap-2">
-            <input id="promo-input" placeholder="Promo: FIRST10 or VIP200"
-              class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs uppercase focus:outline-none" />
-            <button onclick="applyPromo()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold px-3 py-2 rounded-xl">
-              Apply
+        <div id="seat-sections" class="space-y-5"></div>
+      </div>
+
+      <!-- Right: Cart & Live Trace -->
+      <div class="space-y-5">
+        <div class="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-bold text-base">Your Selection</h3>
+              <p class="text-[11px] text-zinc-400">Up to 6 seats per booking</p>
+            </div>
+            <span id="timer-badge" class="hidden text-xs font-mono font-bold bg-amber-950 text-amber-300 border border-amber-700 px-2.5 py-1 rounded-full">05:00</span>
+          </div>
+
+          <div id="cart-empty" class="text-center py-8 border border-dashed border-zinc-800 rounded-2xl">
+            <p class="text-sm text-zinc-400">No seats selected yet</p>
+            <p class="text-xs text-zinc-600 mt-1">Tap available seats to hold them</p>
+          </div>
+
+          <div id="cart-active" class="hidden space-y-4">
+            <div id="cart-items" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
+            <div class="flex gap-2">
+              <input id="promo-input" placeholder="FIRST10 or VIP200"
+                class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs uppercase focus:outline-none" />
+              <button onclick="applyPromo()" class="bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold px-3 py-2 rounded-xl">Apply</button>
+            </div>
+            <p id="promo-msg" class="text-[11px] text-emerald-400 hidden"></p>
+
+            <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 text-xs">
+              <div class="flex justify-between text-zinc-400"><span>Subtotal</span><span id="cart-sub">₹0</span></div>
+              <div class="flex justify-between text-zinc-400"><span>Booking Fee (₹49/seat)</span><span id="cart-fee">₹0</span></div>
+              <div id="discount-row" class="hidden flex justify-between text-emerald-400"><span>Promo Discount</span><span id="cart-disc">-₹0</span></div>
+              <div class="border-t border-zinc-800 pt-2 flex justify-between font-bold text-base text-white">
+                <span>Total</span><span id="cart-total" class="text-emerald-400">₹0</span>
+              </div>
+            </div>
+
+            <button onclick="openPaymentModal()"
+              class="w-full py-3 rounded-full font-bold text-sm bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20 transition">
+              Proceed to Pay (<span id="pay-count">0</span>)
+            </button>
+            <button onclick="releaseAllLocks()"
+              class="w-full py-2 rounded-full text-xs text-zinc-400 hover:text-white bg-zinc-800/60 hover:bg-zinc-800 transition">
+              Release Held Seats
             </button>
           </div>
-          <p id="promo-msg" class="text-[11px] text-emerald-400 hidden"></p>
+        </div>
 
-          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2 text-xs">
-            <div class="flex justify-between text-slate-400"><span>Tickets Subtotal</span><span id="cart-sub">₹0</span></div>
-            <div class="flex justify-between text-slate-400"><span>Convenience Fee (₹49/seat)</span><span id="cart-fee">₹0</span></div>
-            <div id="discount-row" class="hidden flex justify-between text-emerald-400"><span>Promo Discount</span><span id="cart-disc">-₹0</span></div>
-            <div class="border-t border-slate-800 pt-2 flex justify-between font-bold text-base text-white">
-              <span>Total Payable</span><span id="cart-total" class="text-emerald-400">₹0</span>
-            </div>
+        <div class="bg-zinc-900/70 border border-zinc-800 rounded-3xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Live Engine Trace</span>
+            <button onclick="document.getElementById('sys-log').innerHTML=''" class="text-[10px] text-zinc-500 hover:text-zinc-300">Clear</button>
           </div>
-
-          <button onclick="openPaymentModal()"
-            class="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white shadow-lg transition">
-            Proceed to Checkout (<span id="pay-count">0</span>)
-          </button>
-          <button onclick="releaseAllLocks()"
-            class="w-full py-2 rounded-xl text-xs text-slate-400 hover:text-white bg-slate-800/70 hover:bg-slate-800 transition">
-            Release All Held Seats
-          </button>
+          <div id="sys-log" class="font-mono text-[10px] space-y-1 max-h-40 overflow-y-auto text-zinc-300"></div>
         </div>
-      </div>
-
-      <!-- Live Telemetry Log -->
-      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Concurrency & Lock Trace</span>
-          <button onclick="document.getElementById('sys-log').innerHTML=''" class="text-[11px] text-slate-500 hover:text-slate-300">Clear</button>
-        </div>
-        <div id="sys-log" class="font-mono text-[11px] space-y-1 max-h-48 overflow-y-auto text-slate-300"></div>
       </div>
     </div>
-  </main>
+  </div>
 
-  <!-- Checkout Modal -->
-  <div id="payment-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="font-bold text-lg">Atomic Multi-Seat Checkout</h3>
-        <button onclick="closePaymentModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+  <!-- Payment Modal -->
+  <div id="payment-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 class="font-bold text-lg">Confirm Payment</h3>
+        <button onclick="closePaymentModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
       </div>
       <div class="space-y-3 text-sm">
         <div class="grid grid-cols-2 gap-2">
-          <div class="border border-rose-500 bg-rose-950/30 rounded-xl p-3 text-center font-semibold text-xs">UPI / QR Instant</div>
-          <div class="border border-slate-700 bg-slate-800/50 rounded-xl p-3 text-center text-slate-400 text-xs">Card / NetBanking</div>
+          <div class="border border-rose-500 bg-rose-950/30 rounded-xl p-3 text-center font-semibold text-xs">UPI Instant</div>
+          <div class="border border-zinc-800 bg-zinc-950 rounded-xl p-3 text-center text-zinc-400 text-xs">Card / NetBanking</div>
         </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">UPI ID</label>
-          <input value="harsha@okicici" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono" />
-        </div>
-        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400">
-          Each seat executes inside a PostgreSQL <span class="text-amber-300 font-mono">PESSIMISTIC_WRITE</span> row lock with a unique <span class="text-emerald-300 font-mono">Idempotency-Key</span>.
-        </div>
+        <input value="harsha@okicici" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs font-mono" />
       </div>
       <button id="pay-now-btn" onclick="completeBatchPayment()"
-        class="w-full py-3 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition">
-        Confirm & Issue E-Tickets
+        class="w-full py-3 rounded-full font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition">
+        Pay & Issue E-Tickets
       </button>
     </div>
   </div>
 
-  <!-- My Tickets Modal -->
-  <div id="tickets-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+  <!-- Tickets Modal -->
+  <div id="tickets-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
         <h3 class="font-bold text-lg">My Digital E-Tickets</h3>
-        <button onclick="toggleTicketsModal(false)" class="text-slate-400 hover:text-white text-sm">✕</button>
+        <button onclick="toggleTicketsModal(false)" class="text-zinc-400 hover:text-white text-sm">✕</button>
       </div>
       <div id="tickets-list" class="space-y-3"></div>
     </div>
   </div>
 
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 id="auth-title" class="font-bold text-lg">Sign In</h3>
+        <button onclick="closeAuthModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div id="auth-name-wrap" class="hidden">
+        <input id="auth-name" placeholder="Full Name" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      </div>
+      <input id="auth-email" value="admin@ticketpulse.com" type="email" placeholder="Email" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      <input id="auth-pass" value="admin123" type="password" placeholder="Password" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      <p id="auth-err" class="hidden text-xs text-rose-400"></p>
+      <button onclick="submitAuth()" id="auth-submit" class="w-full py-2.5 rounded-full font-bold text-sm bg-rose-600 hover:bg-rose-500 text-white">Sign In</button>
+      <button onclick="toggleAuthMode()" id="auth-toggle" class="w-full text-xs text-zinc-400 hover:text-white">Need an account? Register</button>
+      <button onclick="logout()" id="auth-logout" class="hidden w-full py-2 rounded-full text-xs bg-zinc-800 text-rose-300">Log Out</button>
+    </div>
+  </div>
+
+  <!-- Admin Create Event Modal -->
+  <div id="event-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 class="font-bold text-lg">Publish New Event</h3>
+        <button onclick="closeEventModal()" class="text-zinc-400 hover:text-white text-sm">✕</button>
+      </div>
+      <input id="ev-title" placeholder="Event Title" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      <input id="ev-venue" placeholder="Venue (e.g. JLN Stadium, New Delhi)" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      <input id="ev-date" type="datetime-local" value="2027-01-20T19:00" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none" />
+      <p id="ev-err" class="hidden text-xs text-rose-400"></p>
+      <button onclick="submitNewEvent()" class="w-full py-2.5 rounded-full font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white">Create & Seed 40 Seats</button>
+    </div>
+  </div>
+
   <script>
     let events = [], activeEvent = null, seats = [];
+    let heldSeats = new Map(), remoteHeldSeats = new Set();
+    let discountAmount = 0, promoCode = "", activeCategory = "ALL";
+    let timerInterval = null, secondsLeft = 300;
+    let stompClient = null, currentSub = null;
+    const seatLookup = {};
+
+    const gradients = [
+      "from-fuchsia-900 via-rose-900 to-zinc-900",
+      "from-emerald-900 via-teal-900 to-zinc-900",
+      "from-amber-900 via-orange-900 to-zinc-900",
+      "from-indigo-900 via-violet-900 to-zinc-900"
+    ];
 
     let authMode = "login";
     let authUser = JSON.parse(localStorage.getItem("tp_user") || "null");
@@ -226,22 +304,32 @@
       return _origFetch(url, opts);
     };
 
+    function currentUserId() { return authUser ? authUser.name : "Guest"; }
+    function trace(msg, color = "text-zinc-300") {
+      const box = document.getElementById("sys-log");
+      if (box) box.innerHTML = `<div class="${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>` + box.innerHTML;
+    }
+
     function updateAuthUI() {
       const btn = document.getElementById("auth-btn");
       const logoutBtn = document.getElementById("auth-logout");
+      const createBtn = document.getElementById("create-event-btn");
       if (authUser) {
-        if (btn) btn.textContent = authUser.name + " (" + authUser.role + ")";
-        if (logoutBtn) logoutBtn.classList.remove("hidden"); const cb = document.getElementById("create-event-btn"); if (cb) cb.classList.toggle("hidden", authUser.role !== "ADMIN");
+        if (btn) btn.textContent = authUser.name;
+        if (logoutBtn) logoutBtn.classList.remove("hidden");
+        if (createBtn) createBtn.classList.toggle("hidden", authUser.role !== "ADMIN");
       } else {
         if (btn) btn.textContent = "Sign In";
-        if (logoutBtn) logoutBtn.classList.add("hidden"); const cb2 = document.getElementById("create-event-btn"); if (cb2) cb2.classList.add("hidden");
+        if (logoutBtn) logoutBtn.classList.add("hidden");
+        if (createBtn) createBtn.classList.add("hidden");
       }
     }
+
     function openAuthModal() { document.getElementById("auth-err").classList.add("hidden"); document.getElementById("auth-modal").classList.remove("hidden"); }
     function closeAuthModal() { document.getElementById("auth-modal").classList.add("hidden"); }
     function toggleAuthMode() {
       authMode = authMode === "login" ? "register" : "login";
-      document.getElementById("auth-title").textContent = authMode === "login" ? "Sign In to TicketPulse" : "Create Account";
+      document.getElementById("auth-title").textContent = authMode === "login" ? "Sign In" : "Create Account";
       document.getElementById("auth-submit").textContent = authMode === "login" ? "Sign In" : "Register";
       document.getElementById("auth-toggle").textContent = authMode === "login" ? "Need an account? Register" : "Already have an account? Sign In";
       document.getElementById("auth-name-wrap").classList.toggle("hidden", authMode === "login");
@@ -267,9 +355,7 @@
       localStorage.setItem("tp_user", JSON.stringify(authUser));
       updateAuthUI();
       closeAuthModal();
-      trace("Authenticated as " + authUser.name + " [" + authUser.role + "] via JWT", "text-emerald-400");
-      if (!events.length) await 
-init(); else renderTickets();
+      renderTickets();
     }
     function logout() {
       localStorage.removeItem("tp_token");
@@ -277,30 +363,57 @@ init(); else renderTickets();
       authUser = null;
       updateAuthUI();
       closeAuthModal();
-      trace("Logged out — JWT cleared", "text-slate-400");
     }
-    // Replace old user-input reads safely
-    function currentUserId() { return authUser ? authUser.name : "Guest"; }
-    updateAuthUI();
 
-    let heldSeats = new Map();
-    let remoteHeldSeats = new Set();
-    let discountAmount = 0, promoCode = "";
-    let timerInterval = null, secondsLeft = 300;
-    let stompClient = null, currentSub = null;
-    const seatLookup = {};
-
-    function trace(msg, color = "text-slate-300") {
-      const box = document.getElementById("sys-log");
-      box.innerHTML = `<div class="${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>` + box.innerHTML;
+    function openEventModal() { document.getElementById("ev-err").classList.add("hidden"); document.getElementById("event-modal").classList.remove("hidden"); }
+    function closeEventModal() { document.getElementById("event-modal").classList.add("hidden"); }
+    async function submitNewEvent() {
+      const title = document.getElementById("ev-title").value.trim();
+      const venue = document.getElementById("ev-venue").value.trim();
+      const rawDate = document.getElementById("ev-date").value;
+      const err = document.getElementById("ev-err");
+      if (!title || !venue || !rawDate) { err.textContent = "Fill all fields."; err.classList.remove("hidden"); return; }
+      const eventDate = rawDate.length === 16 ? rawDate + ":00" : rawDate;
+      const res = await fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, venue, eventDate }) });
+      const data = await res.json();
+      if (!res.ok) { err.textContent = data.error || ("HTTP " + res.status); err.classList.remove("hidden"); return; }
+      closeEventModal();
+      events.push(data);
+      renderEventCards();
+      await selectEvent(data.id);
     }
+
+    function detectCategory(title) {
+      const t = title.toLowerCase();
+      if (t.includes("ind") || t.includes("t20") || t.includes("cup") || t.includes("match") || t.includes("ipl")) return "SPORTS";
+      if (t.includes("comedy") || t.includes("standup")) return "COMEDY";
+      return "CONCERT";
+    }
+
+    function setCategory(cat) {
+      activeCategory = cat;
+      document.querySelectorAll(".cat-pill").forEach(btn => {
+        const active = btn.dataset.cat === cat;
+        btn.className = active
+          ? "cat-pill bg-white text-zinc-950 font-bold text-xs px-4 py-2 rounded-full"
+          : "cat-pill bg-zinc-900 border border-zinc-800 text-zinc-300 hover:border-zinc-600 font-semibold text-xs px-4 py-2 rounded-full";
+      });
+      renderEventCards();
+    }
+
+    function showCatalog() {
+      document.getElementById("booking-view").classList.add("hidden");
+      document.getElementById("catalog-view").classList.remove("hidden");
+      renderEventCards();
+    }
+
+    function openFeaturedEvent() { if (events.length) selectEvent(events[0].id); }
 
     function connectWebSocket() {
       const socket = new SockJS("/ws");
       stompClient = Stomp.over(socket);
       stompClient.debug = null;
       stompClient.connect({}, () => {
-        trace("STOMP WebSocket connected — listening for live seat locks", "text-emerald-400");
         if (activeEvent) subscribeEvent(activeEvent.id);
       });
     }
@@ -310,54 +423,44 @@ init(); else renderTickets();
       if (currentSub) currentSub.unsubscribe();
       currentSub = stompClient.subscribe(`/topic/events/${eventId}`, (msg) => {
         const update = JSON.parse(msg.body);
-        if (update.status === "LOCKED") {
-          if (!heldSeats.has(update.seatId)) remoteHeldSeats.add(update.seatId);
-        } else if (update.status === "AVAILABLE") {
-          remoteHeldSeats.delete(update.seatId);
-          const s = seats.find(x => x.id === update.seatId);
-          if (s) s.status = "AVAILABLE";
-        } else if (update.status === "BOOKED") {
-          remoteHeldSeats.delete(update.seatId);
-          const s = seats.find(x => x.id === update.seatId);
-          if (s) s.status = "BOOKED";
-        }
+        if (update.status === "LOCKED") { if (!heldSeats.has(update.seatId)) remoteHeldSeats.add(update.seatId); }
+        else if (update.status === "AVAILABLE") { remoteHeldSeats.delete(update.seatId); const s = seats.find(x => x.id === update.seatId); if (s) s.status = "AVAILABLE"; }
+        else if (update.status === "BOOKED") { remoteHeldSeats.delete(update.seatId); const s = seats.find(x => x.id === update.seatId); if (s) s.status = "BOOKED"; }
         updateKPIs();
         renderSeats();
       });
     }
 
-    async function init() {
-      try {
-        connectWebSocket();
-        const res = await fetch("/api/events");
-        if (!res.ok) {
-          trace("Failed to load /api/events: HTTP " + res.status, "text-rose-400");
-          return;
-        }
-        events = await res.json();
-        renderEventCards();
-        if (events.length) await selectEvent(events[0].id);
-        await renderTickets();
-      } catch (e) {
-        trace("Init error: " + e.message, "text-rose-400");
-      }
-    }
-
     function renderEventCards() {
-      const wrap = document.getElementById("event-cards");
-      wrap.innerHTML = events.map(ev => {
-        const active = activeEvent && activeEvent.id === ev.id;
-        return `
-          <button onclick="selectEvent('${ev.id}')"
-            class="text-left p-4 rounded-2xl border transition ${active ? "bg-slate-800/95 border-rose-500 ring-1 ring-rose-500/40" : "bg-slate-900/60 border-slate-800 hover:border-slate-700"}">
-            <div class="flex justify-between items-center">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400">Featured Event</span>
-              <span class="text-[10px] text-slate-400">${ev.totalSeats} Capacity</span>
+      const q = (document.getElementById("search-input").value || "").toLowerCase();
+      const city = document.getElementById("city-filter").value;
+      const filtered = events.filter(ev => {
+        const matchQ = !q || ev.title.toLowerCase().includes(q) || ev.venue.toLowerCase().includes(q);
+        const matchCity = city === "ALL" || ev.venue.toLowerCase().includes(city.toLowerCase());
+        const matchCat = activeCategory === "ALL" || detectCategory(ev.title) === activeCategory;
+        return matchQ && matchCity && matchCat;
+      });
+      document.getElementById("stat-events").textContent = events.length;
+      if (events.length) {
+        document.getElementById("hero-title").textContent = events[0].title;
+        document.getElementById("hero-meta").textContent = `${events[0].venue} • ${new Date(events[0].eventDate).toDateString()}`;
+      }
+      document.getElementById("event-cards").innerHTML = filtered.map((ev, idx) => {
+        const cat = detectCategory(ev.title);
+        const grad = gradients[idx % gradients.length];
+        return `<div onclick="selectEvent('${ev.id}')" class="group cursor-pointer bg-zinc-900 border border-zinc-800 hover:border-rose-500/60 rounded-3xl overflow-hidden transition duration-300">
+          <div class="h-44 bg-gradient-to-br ${grad} p-5 flex flex-col justify-between relative">
+            <span class="self-start bg-black/50 backdrop-blur text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border border-white/10">${cat}</span>
+            <h3 class="text-xl font-black leading-snug text-white group-hover:scale-[1.01] transition">${ev.title}</h3>
+          </div>
+          <div class="p-5 flex items-center justify-between">
+            <div>
+              <p class="text-xs font-semibold text-zinc-200">${ev.venue}</p>
+              <p class="text-[11px] text-zinc-500 mt-0.5">${new Date(ev.eventDate).toDateString()} • From ₹1,200</p>
             </div>
-            <h3 class="font-bold text-sm text-white mt-1 line-clamp-1">${ev.title}</h3>
-            <p class="text-xs text-slate-400 mt-1">${ev.venue}</p>
-            <p class="text-[11px] text-slate-500 mt-2">${new Date(ev.eventDate).toDateString()}</p>
-          </button>`;
+            <span class="bg-zinc-800 group-hover:bg-rose-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-full transition">Book</span>
+          </div>
+        </div>`;
       }).join("");
     }
 
@@ -365,11 +468,13 @@ init(); else renderTickets();
       await releaseAllLocks(true);
       activeEvent = events.find(e => e.id === eventId);
       remoteHeldSeats.clear();
-      renderEventCards();
+      document.getElementById("catalog-view").classList.add("hidden");
+      document.getElementById("booking-view").classList.remove("hidden");
       document.getElementById("active-title").textContent = activeEvent.title;
       document.getElementById("active-meta").textContent = `${activeEvent.venue} • ${new Date(activeEvent.eventDate).toLocaleString()}`;
       subscribeEvent(eventId);
       await loadSeats();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     async function loadSeats() {
@@ -382,15 +487,11 @@ init(); else renderTickets();
 
     function updateKPIs() {
       const booked = seats.filter(s => s.status === "BOOKED");
-      const availCount = seats.length - booked.length - heldSeats.size - remoteHeldSeats.size;
+      const avail = Math.max(0, seats.length - booked.length - heldSeats.size - remoteHeldSeats.size);
       const rev = booked.reduce((sum, s) => sum + Number(s.price), 0);
-      const pct = seats.length ? Math.round((booked.length / seats.length) * 100) : 0;
-
-      document.getElementById("kpi-avail").textContent = `${Math.max(0, availCount)} / ${seats.length}`;
+      document.getElementById("kpi-avail").textContent = `${avail}/${seats.length}`;
       document.getElementById("kpi-held").textContent = heldSeats.size + remoteHeldSeats.size;
       document.getElementById("kpi-rev").textContent = `₹${rev.toLocaleString()}`;
-      document.getElementById("occupancy-pct").textContent = `${pct}% Sold (${booked.length}/${seats.length})`;
-      document.getElementById("occupancy-bar").style.width = `${pct}%`;
     }
 
     function renderSeats() {
@@ -399,101 +500,60 @@ init(); else renderTickets();
         { label: "Premium Tier — ₹2,500", prefix: "PREM" },
         { label: "Standard Tier — ₹1,200", prefix: "STD" }
       ];
-      const container = document.getElementById("seat-sections");
-      container.innerHTML = tiers.map(t => {
+      document.getElementById("seat-sections").innerHTML = tiers.map(t => {
         const tierSeats = seats.filter(s => s.seatNumber.startsWith(t.prefix));
         const buttons = tierSeats.map(s => {
-          const isBooked = s.status === "BOOKED";
-          const isMine = heldSeats.has(s.id);
-          const isRemoteHeld = remoteHeldSeats.has(s.id);
-          let cls = "bg-emerald-950/40 border-emerald-700/60 hover:bg-emerald-900/60 text-emerald-200";
-          let tag = "₹" + s.price;
-          if (isBooked) { cls = "bg-rose-950/50 border-rose-800/60 text-rose-400 cursor-not-allowed opacity-65"; tag = "SOLD"; }
-          else if (isMine) { cls = "bg-amber-900/80 border-amber-400 text-amber-200 ring-2 ring-amber-400/50"; tag = "IN CART"; }
-          else if (isRemoteHeld) { cls = "bg-amber-950/50 border-amber-700 text-amber-400 cursor-not-allowed"; tag = "HELD"; }
-
-          return `<button ${isBooked || isRemoteHeld ? "disabled" : ""} onclick="toggleSeat('${s.id}')"
-            class="py-2 px-1 rounded-lg border text-center transition ${cls}">
-            <div class="font-bold text-[11px]">${s.seatNumber}</div>
-            <div class="text-[9px] opacity-85">${tag}</div>
+          const isBooked = s.status === "BOOKED", isMine = heldSeats.has(s.id), isRemote = remoteHeldSeats.has(s.id);
+          let cls = "bg-emerald-950/40 border-emerald-700/60 hover:bg-emerald-900/70 text-emerald-200", tag = "₹" + s.price;
+          if (isBooked) { cls = "bg-rose-950/50 border-rose-900 text-rose-400 opacity-60 cursor-not-allowed"; tag = "SOLD"; }
+          else if (isMine) { cls = "bg-amber-900 border-amber-400 text-amber-100 ring-2 ring-amber-400/50"; tag = "SELECTED"; }
+          else if (isRemote) { cls = "bg-amber-950/50 border-amber-700 text-amber-400 cursor-not-allowed"; tag = "HELD"; }
+          return `<button ${isBooked || isRemote ? "disabled" : ""} onclick="toggleSeat('${s.id}')" class="py-2 px-1 rounded-xl border text-center transition ${cls}">
+            <div class="font-bold text-[10px]">${s.seatNumber}</div>
+            <div class="text-[9px] opacity-80">${tag}</div>
           </button>`;
         }).join("");
-
-        return `<div>
-          <div class="text-[11px] font-semibold text-slate-400 mb-2">${t.label}</div>
-          <div class="grid grid-cols-5 sm:grid-cols-10 gap-2">${buttons}</div>
-        </div>`;
+        return `<div><div class="text-[11px] font-semibold text-zinc-400 mb-2">${t.label}</div><div class="grid grid-cols-5 sm:grid-cols-10 gap-2">${buttons}</div></div>`;
       }).join("");
     }
 
     async function toggleSeat(seatId) {
+      if (!authUser) { openAuthModal(); return; }
       const userId = currentUserId();
       if (heldSeats.has(seatId)) {
         await fetch(`/api/events/${activeEvent.id}/seats/${seatId}/lock?userId=${encodeURIComponent(userId)}`, { method: "DELETE" });
-        const removed = heldSeats.get(seatId);
         heldSeats.delete(seatId);
-        trace(`Released Redis lock on ${removed.seat.seatNumber}`, "text-slate-400");
-        if (heldSeats.size === 0) {
-          clearInterval(timerInterval);
-          document.getElementById("timer-badge").classList.add("hidden");
-        }
-        updateCartUI();
-        updateKPIs();
-        renderSeats();
-        return;
+        if (!heldSeats.size) { clearInterval(timerInterval); document.getElementById("timer-badge").classList.add("hidden"); }
+        updateCartUI(); updateKPIs(); renderSeats(); return;
       }
-
-      if (heldSeats.size >= 6) {
-        alert("Maximum 6 seats allowed per group booking.");
-        return;
-      }
-
+      if (heldSeats.size >= 6) { alert("Max 6 seats per booking."); return; }
       const seat = seats.find(s => s.id === seatId);
-      const res = await fetch(`/api/events/${activeEvent.id}/seats/${seatId}/lock`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId })
-      });
+      const res = await fetch(`/api/events/${activeEvent.id}/seats/${seatId}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) });
       const data = await res.json();
-
-      if (!res.ok) {
-        trace(`409 Conflict on ${seat.seatNumber}: ${data.error}`, "text-rose-400");
-        await loadSeats();
-        return;
-      }
-
+      if (!res.ok) { trace(`Conflict on ${seat.seatNumber}: ${data.error || res.status}`, "text-rose-400"); await loadSeats(); return; }
       heldSeats.set(seatId, { seat, userId, idempotencyKey: crypto.randomUUID() });
-      trace(`Redis SETNX lock acquired: ${seat.seatNumber} (${userId})`, "text-amber-400");
+      trace(`Redis lock acquired: ${seat.seatNumber}`, "text-amber-400");
       if (heldSeats.size === 1) startTimer();
-      updateCartUI();
-      updateKPIs();
-      renderSeats();
+      updateCartUI(); updateKPIs(); renderSeats();
     }
 
     async function releaseAllLocks(silent = false) {
-      if (!heldSeats.size) return;
+      if (!heldSeats.size || !activeEvent) return;
       for (const [seatId, item] of heldSeats.entries()) {
         await fetch(`/api/events/${activeEvent.id}/seats/${seatId}/lock?userId=${encodeURIComponent(item.userId)}`, { method: "DELETE" });
       }
-      heldSeats.clear();
-      clearInterval(timerInterval);
+      heldSeats.clear(); clearInterval(timerInterval);
       document.getElementById("timer-badge").classList.add("hidden");
-      if (!silent) trace("Released all held seats in cart", "text-slate-400");
-      updateCartUI();
-      updateKPIs();
-      renderSeats();
+      if (!silent) trace("Released all held seats", "text-zinc-400");
+      updateCartUI(); updateKPIs(); renderSeats();
     }
 
     function startTimer() {
-      clearInterval(timerInterval);
-      secondsLeft = 300;
-      const badge = document.getElementById("timer-badge");
-      badge.classList.remove("hidden");
+      clearInterval(timerInterval); secondsLeft = 300;
+      const badge = document.getElementById("timer-badge"); badge.classList.remove("hidden");
       timerInterval = setInterval(() => {
         secondsLeft--;
-        const m = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-        const s = String(secondsLeft % 60).padStart(2, "0");
-        badge.textContent = `${m}:${s}`;
+        badge.textContent = `${String(Math.floor(secondsLeft/60)).padStart(2,"0")}:${String(secondsLeft%60).padStart(2,"0")}`;
         if (secondsLeft <= 0) releaseAllLocks();
       }, 1000);
     }
@@ -501,250 +561,98 @@ init(); else renderTickets();
     function applyPromo() {
       const code = document.getElementById("promo-input").value.trim().toUpperCase();
       const msg = document.getElementById("promo-msg");
-      if (code === "FIRST10" || code === "VIP200") {
-        promoCode = code;
-        msg.textContent = `Promo ${code} applied!`;
-        msg.classList.remove("hidden");
-      } else {
-        promoCode = "";
-        msg.textContent = "Invalid code (Try FIRST10 or VIP200)";
-        msg.classList.remove("hidden");
-      }
-      updateCartUI();
+      if (code === "FIRST10" || code === "VIP200") { promoCode = code; msg.textContent = `Promo ${code} applied!`; }
+      else { promoCode = ""; msg.textContent = "Try FIRST10 or VIP200"; }
+      msg.classList.remove("hidden"); updateCartUI();
     }
 
     function updateCartUI() {
-      const empty = document.getElementById("cart-empty");
-      const active = document.getElementById("cart-active");
-      if (!heldSeats.size) {
-        empty.classList.remove("hidden");
-        active.classList.add("hidden");
-        return;
-      }
-      empty.classList.add("hidden");
-      active.classList.remove("hidden");
-
+      const empty = document.getElementById("cart-empty"), active = document.getElementById("cart-active");
+      if (!heldSeats.size) { empty.classList.remove("hidden"); active.classList.add("hidden"); return; }
+      empty.classList.add("hidden"); active.classList.remove("hidden");
       const items = Array.from(heldSeats.values());
-      document.getElementById("cart-items").innerHTML = items.map(i => `
-        <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-          <div>
-            <span class="font-bold text-amber-400">${i.seat.seatNumber}</span>
-            <span class="text-slate-400 ml-2">₹${i.seat.price}</span>
-          </div>
-          <button onclick="toggleSeat('${i.seat.id}')" class="text-slate-500 hover:text-rose-400 text-xs">Remove</button>
-        </div>
-      `).join("");
-
-      const sub = items.reduce((sum, i) => sum + Number(i.seat.price), 0);
-      const fee = items.length * 49;
+      document.getElementById("cart-items").innerHTML = items.map(i => `<div class="flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs"><div><span class="font-bold text-amber-400">${i.seat.seatNumber}</span><span class="text-zinc-400 ml-2">₹${i.seat.price}</span></div><button onclick="toggleSeat('${i.seat.id}')" class="text-zinc-500 hover:text-rose-400">Remove</button></div>`).join("");
+      const sub = items.reduce((s, i) => s + Number(i.seat.price), 0), fee = items.length * 49;
       discountAmount = promoCode === "FIRST10" ? Math.round(sub * 0.1) : (promoCode === "VIP200" ? 200 : 0);
-      const total = Math.max(0, sub + fee - discountAmount);
-
       document.getElementById("cart-sub").textContent = `₹${sub.toLocaleString()}`;
       document.getElementById("cart-fee").textContent = `₹${fee}`;
       document.getElementById("pay-count").textContent = `${items.length} Seat${items.length > 1 ? "s" : ""}`;
-
-      const discRow = document.getElementById("discount-row");
-      if (discountAmount > 0) {
-        discRow.classList.remove("hidden");
-        document.getElementById("cart-disc").textContent = `-₹${discountAmount}`;
-      } else {
-        discRow.classList.add("hidden");
-      }
-      document.getElementById("cart-total").textContent = `₹${total.toLocaleString()}`;
+      document.getElementById("discount-row").classList.toggle("hidden", discountAmount === 0);
+      document.getElementById("cart-disc").textContent = `-₹${discountAmount}`;
+      document.getElementById("cart-total").textContent = `₹${Math.max(0, sub + fee - discountAmount).toLocaleString()}`;
     }
 
     function openPaymentModal() { document.getElementById("payment-modal").classList.remove("hidden"); }
     function closePaymentModal() { document.getElementById("payment-modal").classList.add("hidden"); }
 
     async function completeBatchPayment() {
-      const btn = document.getElementById("pay-now-btn");
-      btn.textContent = "Executing ACID Transactions...";
-      btn.disabled = true;
-
+      const btn = document.getElementById("pay-now-btn"); btn.textContent = "Confirming..."; btn.disabled = true;
       for (const [seatId, item] of heldSeats.entries()) {
-        const res = await fetch("/api/bookings/confirm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": item.idempotencyKey },
-          body: JSON.stringify({ eventId: activeEvent.id, seatId, userId: item.userId })
-        });
+        const res = await fetch("/api/bookings/confirm", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": item.idempotencyKey }, body: JSON.stringify({ eventId: activeEvent.id, seatId, userId: item.userId }) });
         const data = await res.json();
-        if (res.ok) {
-          trace(`200 OK: Confirmed ${item.seat.seatNumber} (Booking ID: ${data.id.slice(0, 8)}...)`, "text-emerald-400");
-        } else {
-          trace(`Conflict on ${item.seat.seatNumber}: ${data.error}`, "text-rose-400");
-        }
+        if (res.ok) trace(`Confirmed ${item.seat.seatNumber} (${data.id.slice(0,8)})`, "text-emerald-400");
+        else trace(`Conflict: ${data.error || res.status}`, "text-rose-400");
       }
-
-      btn.textContent = "Confirm & Issue E-Tickets";
-      btn.disabled = false;
-      closePaymentModal();
-
-      heldSeats.clear();
-      clearInterval(timerInterval);
-      document.getElementById("timer-badge").classList.add("hidden");
-      updateCartUI();
-      await loadSeats();
-      await renderTickets();
-      toggleTicketsModal(true);
+      btn.textContent = "Pay & Issue E-Tickets"; btn.disabled = false; closePaymentModal();
+      heldSeats.clear(); clearInterval(timerInterval); document.getElementById("timer-badge").classList.add("hidden");
+      updateCartUI(); await loadSeats(); await renderTickets(); toggleTicketsModal(true);
     }
 
     async function simulateFlashSale() {
+      if (!authUser) { openAuthModal(); return; }
       const available = seats.filter(s => s.status === "AVAILABLE" && !heldSeats.has(s.id) && !remoteHeldSeats.has(s.id));
-      if (!available.length) {
-        alert("No available seats left to race for! Click Reset Seats first.");
-        return;
-      }
+      if (!available.length) { alert("No available seats left!"); return; }
       const target = available[0];
-      trace(`⚡ FLASH SALE SPIKE: 15 concurrent threads racing for ${target.seatNumber}...`, "text-amber-300");
-
-      const requests = Array.from({ length: 15 }, (_, idx) =>
-        fetch(`/api/events/${activeEvent.id}/seats/${target.id}/lock`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: `Bot-Buyer-${idx + 1}` })
-        }).then(async r => ({ status: r.status, body: await r.json(), bot: `Bot-Buyer-${idx + 1}` }))
-      );
-
-      const results = await Promise.all(requests);
-      const winners = results.filter(r => r.status === 200);
-      const conflicts = results.filter(r => r.status === 409);
-
-      trace(`⚡ SPIKE RESULT on ${target.seatNumber}: ${winners.length} Winner (${winners[0]?.bot}), ${conflicts.length} Rejected (409 Conflict)`, "text-emerald-400");
+      trace(`⚡ 15 threads racing for ${target.seatNumber}...`, "text-amber-300");
+      const reqs = Array.from({ length: 15 }, (_, idx) => fetch(`/api/events/${activeEvent.id}/seats/${target.id}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: `Bot-${idx+1}` }) }).then(r => r.status));
+      const res = await Promise.all(reqs);
+      trace(`⚡ Result: ${res.filter(x=>x===200).length} Winner, ${res.filter(x=>x===409).length} Blocked (409)`, "text-emerald-400");
       await loadSeats();
     }
 
     async function resetCurrentEvent() {
       if (!activeEvent) return;
-      await fetch(`/api/events/${activeEvent.id}/reset`, { method: "POST" });
-      heldSeats.clear();
-      remoteHeldSeats.clear();
-      clearInterval(timerInterval);
+      const res = await fetch(`/api/events/${activeEvent.id}/reset`, { method: "POST" });
+      if (!res.ok) { alert("Admin login required to reset seats."); return; }
+      heldSeats.clear(); remoteHeldSeats.clear(); clearInterval(timerInterval);
       document.getElementById("timer-badge").classList.add("hidden");
-      updateCartUI();
-      trace(`Admin reset completed for "${activeEvent.title}"`, "text-amber-400");
-      await loadSeats();
-      await renderTickets();
+      updateCartUI(); trace("Event reset completed", "text-amber-400");
+      await loadSeats(); await renderTickets();
     }
 
     async function renderTickets() {
       const userId = currentUserId();
       const res = await fetch("/api/bookings");
+      if (!res.ok) return;
       const all = await res.json();
       const mine = all.filter(b => b.userId.toLowerCase() === userId.toLowerCase());
       document.getElementById("ticket-count").textContent = mine.length;
-
       const list = document.getElementById("tickets-list");
-      if (!mine.length) {
-        list.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">No tickets booked under "${userId}" yet.</p>`;
-        return;
-      }
-      list.innerHTML = mine.map(b => {
+      list.innerHTML = mine.length ? mine.map(b => {
         const info = seatLookup[b.seatId] || { seatNumber: "SEAT", eventTitle: "Live Event", venue: "Stadium" };
-        return `<div class="bg-gradient-to-r from-slate-950 to-slate-900 border border-slate-700 rounded-xl p-4 flex items-center justify-between gap-4">
+        return `<div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-4">
           <div>
-            <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Verified E-Ticket</span>
+            <span class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Valid E-Ticket</span>
             <h4 class="font-bold text-sm text-white mt-0.5">${info.eventTitle}</h4>
-            <p class="text-xs text-slate-400">${info.venue} • Seat <span class="text-amber-400 font-bold">${info.seatNumber}</span></p>
-            <p class="text-[10px] font-mono text-slate-500 mt-1">Booking ID: ${b.id}</p>
+            <p class="text-xs text-zinc-400">${info.venue} • Seat <span class="text-amber-400 font-bold">${info.seatNumber}</span></p>
+            <p class="text-[10px] font-mono text-zinc-600 mt-1">${b.id}</p>
           </div>
-          <div class="w-14 h-14 bg-white text-slate-950 rounded-lg flex items-center justify-center font-mono text-[9px] font-black text-center p-1">
-            QR PASS<br/>VALID
-          </div>
+          <div class="w-12 h-12 bg-white text-zinc-950 rounded-lg flex items-center justify-center font-mono text-[8px] font-black text-center">QR<br/>PASS</div>
         </div>`;
-      }).join("");
+      }).join("") : `<p class="text-sm text-zinc-500 text-center py-6">No tickets under "${userId}" yet.</p>`;
     }
 
-    function toggleTicketsModal(show) {
-      if (show) renderTickets();
-      document.getElementById("tickets-modal").classList.toggle("hidden", !show);
-    }
+    function toggleTicketsModal(show) { if (show) renderTickets(); document.getElementById("tickets-modal").classList.toggle("hidden", !show); }
 
-    function openEventModal() { document.getElementById("ev-err").classList.add("hidden"); document.getElementById("event-modal").classList.remove("hidden"); }
-    function closeEventModal() { document.getElementById("event-modal").classList.add("hidden"); }
-    async function submitNewEvent() {
-      const title = document.getElementById("ev-title").value.trim();
-      const venue = document.getElementById("ev-venue").value.trim();
-      const rawDate = document.getElementById("ev-date").value;
-      const err = document.getElementById("ev-err");
-      if (!title || !venue || !rawDate) {
-        err.textContent = "Please fill in title, venue, and date.";
-        err.classList.remove("hidden");
-        return;
-      }
-      const eventDate = rawDate.length === 16 ? rawDate + ":00" : rawDate;
-      const res = await fetch("/api/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, venue, eventDate })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        err.textContent = data.error || ("HTTP " + res.status + " (Admin role required)");
-        err.classList.remove("hidden");
-        return;
-      }
-      closeEventModal();
-      trace("ADMIN published new event: " + data.title + " (40 seats seeded)", "text-emerald-400");
-      events.push(data);
+    async function init() {
+      updateAuthUI();
+      connectWebSocket();
+      const res = await fetch("/api/events");
+      events = await res.json();
       renderEventCards();
-      await selectEvent(data.id);
+      await renderTickets();
     }
-
-
     init();
   </script>
-
-  <!-- JWT Auth Modal -->
-  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 id="auth-title" class="font-bold text-lg">Sign In to TicketPulse</h3>
-        <button onclick="closeAuthModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
-      </div>
-      <div id="auth-name-wrap" class="hidden">
-        <label class="block text-xs text-slate-400 mb-1">Full Name</label>
-        <input id="auth-name" placeholder="Harsha" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Email</label>
-        <input id="auth-email" value="admin@ticketpulse.com" type="email" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Password</label>
-        <input id="auth-pass" value="admin123" type="password" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <p id="auth-err" class="hidden text-xs text-rose-400"></p>
-      <button onclick="submitAuth()" id="auth-submit" class="w-full py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-500 text-white transition">Sign In</button>
-      <button onclick="toggleAuthMode()" id="auth-toggle" class="w-full text-xs text-slate-400 hover:text-white">Need an account? Register</button>
-      <button onclick="logout()" id="auth-logout" class="hidden w-full py-2 rounded-xl text-xs bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700">Log Out</button>
-    </div>
-  </div>
-
-  <!-- Admin Create Event Modal -->
-  <div id="event-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 class="font-bold text-lg">Publish New Event</h3>
-        <button onclick="closeEventModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Event Title</label>
-        <input id="ev-title" placeholder="Diljit Dosanjh — Dil-Luminati Tour" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Venue</label>
-        <input id="ev-venue" placeholder="JLN Stadium, New Delhi" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Date & Time</label>
-        <input id="ev-date" type="datetime-local" value="2027-01-20T19:00" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none" />
-      </div>
-      <p id="ev-err" class="hidden text-xs text-rose-400"></p>
-      <button onclick="submitNewEvent()" class="w-full py-2.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition">
-        Create Event & Seed 40 Seats
-      </button>
-    </div>
-  </div>
 </body>
 </html>
