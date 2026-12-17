@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%23e11d48%27/%3E%3Ctext x=%2750%25%27 y=%2755%25%27 dominant-baseline=%27middle%27 text-anchor=%27middle%27 fill=%27white%27 font-family=%27sans-serif%27 font-weight=%27900%27 font-size=%2736%27%3ET%3C/text%3E%3C/svg%3E" />
 </head>
 <body class="bg-[#09090b] text-zinc-100 min-h-screen font-sans antialiased">
 
@@ -308,6 +309,22 @@
       return _origFetch(url, opts);
     };
 
+    function showToast(msg, type = "info") {
+      const box = document.getElementById("toast-container");
+      if (!box) return;
+      const styles = {
+        success: "bg-emerald-950/95 border-emerald-500/60 text-emerald-200",
+        error: "bg-rose-950/95 border-rose-500/60 text-rose-200",
+        warn: "bg-amber-950/95 border-amber-500/60 text-amber-200",
+        info: "bg-zinc-900/95 border-zinc-700 text-zinc-100"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto border backdrop-blur-md px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-2xl transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; el.style.transform = "translateY(6px)"; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
     function currentUserId() { return authUser ? authUser.name : "Guest"; }
     function trace(msg, color = "text-zinc-300") {
       const box = document.getElementById("sys-log");
@@ -530,7 +547,7 @@
         if (!heldSeats.size) { clearInterval(timerInterval); document.getElementById("timer-badge").classList.add("hidden"); }
         updateCartUI(); updateKPIs(); renderSeats(); return;
       }
-      if (heldSeats.size >= 6) { alert("Max 6 seats per booking."); return; }
+      if (heldSeats.size >= 6) { showToast("Max 6 seats per booking.", "warn"); return; }
       const seat = seats.find(s => s.id === seatId);
       const res = await fetch(`/api/events/${activeEvent.id}/seats/${seatId}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId }) });
       const data = await res.json();
@@ -605,7 +622,7 @@
     async function simulateFlashSale() {
       if (!authUser) { openAuthModal(); return; }
       const available = seats.filter(s => s.status === "AVAILABLE" && !heldSeats.has(s.id) && !remoteHeldSeats.has(s.id));
-      if (!available.length) { alert("No available seats left!"); return; }
+      if (!available.length) { showToast("No available seats left!", "warn"); return; }
       const target = available[0];
       trace(`⚡ 15 threads racing for ${target.seatNumber}...`, "text-amber-300");
       const reqs = Array.from({ length: 15 }, (_, idx) => fetch(`/api/events/${activeEvent.id}/seats/${target.id}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: `Bot-${idx+1}` }) }).then(r => r.status));
@@ -617,7 +634,7 @@
     async function resetCurrentEvent() {
       if (!activeEvent) return;
       const res = await fetch(`/api/events/${activeEvent.id}/reset`, { method: "POST" });
-      if (!res.ok) { alert("Admin login required to reset seats."); return; }
+      if (!res.ok) { showToast("Admin login required to reset seats.", "error"); return; }
       heldSeats.clear(); remoteHeldSeats.clear(); clearInterval(timerInterval);
       document.getElementById("timer-badge").classList.add("hidden");
       updateCartUI(); trace("Event reset completed", "text-amber-400");
@@ -657,7 +674,7 @@
       const res = await fetch(`/api/bookings/${bookingId}`, { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || "Could not cancel ticket");
+        showToast(data.error || data.message || "Could not cancel ticket", "error");
         return;
       }
       trace("Ticket cancelled — seat reversed to AVAILABLE", "text-amber-400");
@@ -716,5 +733,7 @@
       </div>
     </div>
   </div>
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 </body>
 </html>
